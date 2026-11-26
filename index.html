@@ -318,7 +318,63 @@
             </form>
         </div>
     </div>
-
+<!-- Signup modal -->
+<div id="signupModal" class="modal" aria-hidden="true">
+  <div class="modal__overlay" id="signupModalClose"></div>
+  <div class="modal__card" style="max-width: 400px;">
+    <div class="modal__header">
+      <h2 class="modal__title">Create account</h2>
+      <button class="modal__close-btn" id="signupClose">&times;</button>
+    </div>
+ <form id="signupForm" class="modal__form" onsubmit="return false;"></form>
+      <div class="form__group">
+        <label class="form__label">Full Name</label>
+        <input type="text" name="name" class="form__input" placeholder="Juan Dela Cruz" required>
+      </div>
+      <div class="form__group">
+        <label class="form__label">Email</label>
+        <input type="email" name="email" class="form__input" placeholder="you@company.com" required>
+      </div>
+      <div class="form__group">
+        <label class="form__label">Password</label>
+        <input type="password" name="password" class="form__input" placeholder="........" required>
+      </div>
+      <div class="form__group" style="margin-top: 8px;">
+        <button type="submit" class="btn btn--primary btn--block" id="signupBtn">Create account</button>
+      </div>
+      <p style="font-size: 0.85rem; color: var(--color-muted); text-align: center; margin-top: 16px;">
+        Already have an account? <a href="#" id="switchToLogin" style="color: var(--color-primary); font-weight: 600;">Sign in</a>
+      </p>
+    </form>
+  </div>
+</div>
     <script src="system.js"></script>
+    <script>
+// DIRECT FIX - hindi na aasa sa system.js
+document.getElementById('signupForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  const name = this.querySelector('input[name="name"]').value;
+  const email = this.querySelector('input[name="email"]').value;
+  const password = this.querySelector('input[name="password"]').value;
+  if(!name || !email || !password){ alert('Paki-fill lahat boss!'); return; }
+  fetch('/api/auth/register', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({name, email, password})
+  }).then(r=>r.json()).then(d=>{
+    alert('Account created! Pwede ka na mag Sign in!');
+    document.getElementById('signupModal').style.display='none';
+    document.getElementById('loginModal').style.display='flex';
+  }).catch(err=>{
+    // Kung walang server, save sa browser
+    const users = JSON.parse(localStorage.getItem('lumen_users')||'[]');
+    users.push({name, email, password});
+    localStorage.setItem('lumen_users', JSON.stringify(users));
+    alert('Account created! (Saved sa browser) Pwede ka na mag Sign in!');
+    document.getElementById('signupModal').style.display='none';
+    document.getElementById('loginModal').style.display='flex';
+  });
+});
+</script>
 </body>
 </html>

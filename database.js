@@ -78,6 +78,43 @@ async function init() {
         // Column may already exist
     }
 
+    // Add crm_lead_id column to leads table if missing
+    try {
+        await run(`ALTER TABLE leads ADD COLUMN crm_lead_id INTEGER`);
+    } catch (e) {
+        // Column may already exist
+    }
+
+    // Add crm_status column to leads table if missing
+    try {
+        await run(`ALTER TABLE leads ADD COLUMN crm_status TEXT`);
+    } catch (e) {
+        // Column may already exist
+    }
+
+    await run(`CREATE TABLE IF NOT EXISTS campaign_products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        campaign_id INTEGER NOT NULL,
+        product_id TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        stock_quantity INTEGER DEFAULT 0,
+        price REAL DEFAULT 0,
+        featured_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (campaign_id) REFERENCES campaigns(id)
+    )`);
+
+    await run(`CREATE TABLE IF NOT EXISTS pos_sales (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pos_sale_id TEXT UNIQUE NOT NULL,
+        campaign_id INTEGER,
+        product_id TEXT,
+        quantity INTEGER DEFAULT 1,
+        sale_amount REAL DEFAULT 0,
+        sale_date TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (campaign_id) REFERENCES campaigns(id)
+    )`);
+
     await run(`CREATE TABLE IF NOT EXISTS analytics (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         campaign_id INTEGER,

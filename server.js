@@ -140,6 +140,28 @@ app.post('/api/leads', async (req, res) => {
             [name, email, company || '', plan || '', message || '', source || 'website', user_id || null]
         );
         const lead = await get('SELECT * FROM leads WHERE id = ?', [result.id]);
+
+        // Forward lead to CRM (server-side only)
+        const crmResult = await callPartnerAPI(
+            process.env.CRM_BASE_URL,
+            process.env.CRM_API_KEY,
+            '/leads',
+            'POST',
+            {
+                name: lead.name,
+                email: lead.email,
+                company: lead.company,
+                plan: lead.plan,
+                message: lead.message,
+                source: lead.source,
+                marketing_lead_id: lead.id,
+            }
+        );
+        if (!crmResult.error && crmResult.data && crmResult.data.id) {
+            await run('UPDATE leads SET crm_lead_id = ? WHERE id = ?', [crmResult.data.id, lead.id]);
+            lead.crm_lead_id = crmResult.data.id;
+        }
+
         res.status(201).json(lead);
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -226,6 +248,34 @@ app.get('/api/auth/me', async (req, res) => {
  console.error('Failed to initialize database:', err);
   process.exit(1);
  });
+// ===== PARTNER SYSTEM INTEGRATION =====
+// Call partner APIs only from server-side (keys never exposed to browser)
+
+async function callPartnerAPI(baseUrl, apiKey, path, method = 'GET', body = null) {
+    const url = `${baseUrl}${path}`;
+    const options = {
+        method,
+        headers: {
+            'Accept': 'application/json',
+            'x-api-key': apiKey || '',
+        },
+    };
+    if (body && (method === 'POST' || method === 'PUT' || method === 'PATCH')) {
+        options.headers['Content-Type'] = 'application/json';
+        options.body = JSON.stringify(body);
+    }
+    try {
+        const res = await fetch(url, options);
+        if (!res.ok) {
+            return { error: true, status: res.status, message: `Partner API error ${res.status}` };
+        }
+        const data = await res.json();
+        return { error: false, data };
+    } catch (err) {
+        return { error: true, message: err.message };
+    }
+}
+
 // ===== MARKETING SYSTEM - kagaya nung sa kanila =====
 const MARKETING_API_KEY = process.env.MARKETING_API_KEY || 'lumen-marketing-key-123';
 
@@ -266,5 +316,179 @@ app.get('/api/system/stats', checkMarketingKey, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// ===== CRM INTEGRATION =====
+// Webhook: CRM sends lead status updates back to marketing
+app.post('/api/webhooks/crm/lead-status', async (req, res) => {
+    try {
+        const { lead_id, status, crm_lead_id } = req.body;
+        if (!status) return res.status(400).json({ error: 'status is required' });
+
+        if (crm_lead_id) {
+            await run('UPDATE leads SET crm_status = ?, status = ? WHERE crm_lead_id = ?', [status, status, crm_lead_id]);
+        } else if (lead_id) {
+            await run('UPDATE leads SET crm_status = ?, status = ? WHERE id = ?', [status, status, lead_id]);
+        } else {
+            return res.status(400).json({ error: 'lead_id or crm_lead_id is required' });
+        }
+
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ===== POS INTEGRATION =====
+// Campaign ROI measured with real POS sales
+app.get('/api/campaigns/:id/roi', async (req, res) => {
+    try {
+        const campaign = await get('SELECT * FROM campaigns WHERE id = ?', [req.params.id]);
+        if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
+
+        // Fetch POS sales for this campaign (server-side only)
+        const posResult = await callPartnerAPI(
+            process.env.POS_BASE_URL,
+            process.env.POS_API_KEY,
+            `/sales?campaign_id=${req.params.id}`,
+            'GET'
+        );
+
+        let totalSales = 0;
+        let totalOrders = 0;
+        if (!posResult.error && posResult.data) {
+            const sales = Array.isArray(posResult.data) ? posResult.data : (posResult.data.sales || []);
+            totalSales = sales.reduce((sum, s) => sum + (Number(s.sale_amount) || 0), 0);
+            totalOrders = sales.length;
+
+            // Cache POS sales locally
+            for (const s of sales) {
+                await run(
+                    `INSERT OR IGNORE INTO pos_sales (pos_sale_id, campaign_id, product_id, quantity, sale_amount, sale_date) VALUES (?, ?, ?, ?, ?, ?)`,
+                    [s.id || s.pos_sale_id, req.params.id, s.product_id, Number(s.quantity) || 1, Number(s.sale_amount) || 0, s.sale_date]
+                );
+            }
+        }
+
+        const spend = Number(campaign.spend || 0);
+        const revenue = totalSales;
+        const roi = spend > 0 ? ((revenue - spend) / spend * 100) : 0;
+        const roas = spend > 0 ? revenue / spend : 0;
+
+        res.json({
+            campaign_id: campaign.id,
+            campaign_name: campaign.name,
+            spend,
+            revenue: totalSales,
+            total_orders: totalOrders,
+            roi: parseFloat(roi.toFixed(2)),
+            roas: parseFloat(roas.toFixed(2)),
+            profit: revenue - spend,
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ===== INVENTORY INTEGRATION =====
+// Campaigns feature real products and stock from Inventory
+app.get('/api/campaigns/:id/products', async (req, res) => {
+    try {
+        const campaign = await get('SELECT * FROM campaigns WHERE id = ?', [req.params.id]);
+        if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
+
+        const products = await all('SELECT * FROM campaign_products WHERE campaign_id = ? ORDER BY featured_at DESC', [req.params.id]);
+        res.json(products);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/campaigns/:id/products', async (req, res) => {
+    try {
+        const campaign = await get('SELECT * FROM campaigns WHERE id = ?', [req.params.id]);
+        if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
+
+        const { product_id } = req.body;
+        if (!product_id) return res.status(400).json({ error: 'product_id is required' });
+
+        // Fetch product details from Inventory system (server-side only)
+        const invResult = await callPartnerAPI(
+            process.env.INVENTORY_BASE_URL,
+            process.env.INVENTORY_API_KEY,
+            `/products/${product_id}`,
+            'GET'
+        );
+
+        let productData = {};
+        if (!invResult.error && invResult.data) {
+            productData = invResult.data;
+        } else {
+            productData = { product_id, product_name: `Product ${product_id}`, stock_quantity: 0, price: 0 };
+        }
+
+        const result = await run(
+            `INSERT INTO campaign_products (campaign_id, product_id, product_name, stock_quantity, price) VALUES (?, ?, ?, ?, ?)`,
+            [req.params.id, product_id, productData.product_name || productData.name || `Product ${product_id}`, Number(productData.stock_quantity) || 0, Number(productData.price) || 0]
+        );
+
+        const product = await get('SELECT * FROM campaign_products WHERE id = ?', [result.id]);
+        res.status(201).json(product);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ===== PARTNERS INTEGRATION =====
+// Partners read campaigns securely (API key required, server-side only)
+const checkPartnerKey = (req, res, next) => {
+    const key = req.headers['x-api-key'];
+    if (!key || key !== process.env.PARTNER_API_KEY) {
+        return res.status(401).json({ error: 'Invalid or missing API key' });
+    }
+    next();
+};
+
+app.get('/api/partners/campaigns', checkPartnerKey, async (req, res) => {
+    try {
+        const campaigns = await all('SELECT id, name, status, channel, budget, spend, impressions, clicks, conversions, start_date, end_date, created_at FROM campaigns ORDER BY created_at DESC');
+        res.json({ system: 'Lumen Marketing System', campaigns });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.get('/api/partners/campaigns/:id', checkPartnerKey, async (req, res) => {
+    try {
+        const campaign = await get('SELECT * FROM campaigns WHERE id = ?', [req.params.id]);
+        if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
+        res.json({ system: 'Lumen Marketing System', campaign });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ===== INTEGRATION STATUS =====
+app.get('/api/integration/status', async (req, res) => {
+    const systems = {
+        crm: process.env.CRM_BASE_URL,
+        pos: process.env.POS_BASE_URL,
+        inventory: process.env.INVENTORY_BASE_URL,
+        partner: process.env.PARTNER_BASE_URL,
+    };
+    const partnerStatus = {};
+    for (const [name, baseUrl] of Object.entries(systems)) {
+        try {
+            const healthUrl = baseUrl.replace('/api', '') + '/api/health';
+            const partnerRes = await fetch(healthUrl, {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' },
+            });
+            partnerStatus[name] = partnerRes.ok ? 'online' : 'offline';
+        } catch (err) {
+            partnerStatus[name] = 'offline';
+        }
+    }
+    res.json({ marketing: 'online', partners: partnerStatus });
 });
 
