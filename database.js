@@ -1,5 +1,6 @@
 const path = require('path');
 const Database = require('sqlite3').Database;
+const bcrypt = require('bcrypt');
 
 const dbPath = path.join(__dirname, 'lumen.db');
 const db = new Database(dbPath);
@@ -51,8 +52,10 @@ async function init() {
         impressions INTEGER DEFAULT 0,
         clicks INTEGER DEFAULT 0,
         conversions INTEGER DEFAULT 0,
+        crm_conversions INTEGER DEFAULT 0,
         start_date TEXT,
         end_date TEXT,
+        featured_products TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`);
@@ -66,52 +69,49 @@ async function init() {
         message TEXT,
         source TEXT DEFAULT 'website',
         status TEXT DEFAULT 'new',
+        campaign_id INTEGER,
+        crm_lead_id INTEGER,
+        crm_sync_status TEXT DEFAULT 'pending',
+        crm_synced_at DATETIME,
         user_id INTEGER,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id)
     )`);
 
-    // Add user_id column to existing leads tables if missing
-    try {
-        await run(`ALTER TABLE leads ADD COLUMN user_id INTEGER`);
-    } catch (e) {
-        // Column may already exist
-    }
+    // Safe ALTER TABLE additions for existing databases
+    const addColumn = async (table, columnDef) => {
+        try {
+            await run(`ALTER TABLE ${table} ADD COLUMN ${columnDef}`);
+        } catch (e) {
+            // Column may already exist
+        }
+    };
 
-    // Add crm_lead_id column to leads table if missing
-    try {
-        await run(`ALTER TABLE leads ADD COLUMN crm_lead_id INTEGER`);
-    } catch (e) {
-        // Column may already exist
-    }
+    await addColumn('leads', 'campaign_id INTEGER');
+    await addColumn('leads', 'crm_lead_id INTEGER');
+    await addColumn('leads', 'crm_sync_status TEXT DEFAULT pending');
+    await addColumn('leads', 'crm_synced_at DATETIME');
+    await addColumn('campaigns', 'featured_products TEXT');
+    await addColumn('campaigns', 'crm_conversions INTEGER DEFAULT 0');
 
-    // Add crm_status column to leads table if missing
-    try {
-        await run(`ALTER TABLE leads ADD COLUMN crm_status TEXT`);
-    } catch (e) {
-        // Column may already exist
-    }
-
-    await run(`CREATE TABLE IF NOT EXISTS campaign_products (
+    await run(`CREATE TABLE IF NOT EXISTS integration_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        campaign_id INTEGER NOT NULL,
-        product_id TEXT NOT NULL,
-        product_name TEXT NOT NULL,
-        stock_quantity INTEGER DEFAULT 0,
-        price REAL DEFAULT 0,
-        featured_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (campaign_id) REFERENCES campaigns(id)
+        system TEXT NOT NULL,
+        method TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status_code INTEGER,
+        duration_ms INTEGER,
+        error TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`);
 
-    await run(`CREATE TABLE IF NOT EXISTS pos_sales (
+    await run(`CREATE TABLE IF NOT EXISTS pos_sales_cache (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        pos_sale_id TEXT UNIQUE NOT NULL,
-        campaign_id INTEGER,
-        product_id TEXT,
-        quantity INTEGER DEFAULT 1,
-        sale_amount REAL DEFAULT 0,
+        campaign_id INTEGER NOT NULL,
         sale_date TEXT NOT NULL,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        revenue REAL DEFAULT 0,
+        sales_count INTEGER DEFAULT 0,
+        cached_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (campaign_id) REFERENCES campaigns(id)
     )`);
 
@@ -126,28 +126,36 @@ async function init() {
         FOREIGN KEY (campaign_id) REFERENCES campaigns(id)
     )`);
 
-    // Seed default admin user
+    // Seed default admin user with bcrypt-hashed password
     const existing = await get('SELECT id FROM users WHERE email = ?', ['admin@lumen.io']);
     if (!existing) {
+        const hashedPassword = await bcrypt.hash('admin123', 10);
         await run('INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)',
-            ['Admin User', 'admin@lumen.io', 'admin123', 'admin']);
+            ['Admin User', 'admin@lumen.io', hashedPassword, 'admin']);
     }
 
     // Seed sample campaigns
     const count = await get('SELECT COUNT(*) as c FROM campaigns');
     if (count.c === 0) {
-        const now = new Date();
         const campaigns = [
-            ['Q4 Holiday Campaign', 'active', 'social', 5000, 3200, 125000, 4500, 180, '2026-10-01', '2026-12-31'],
-            ['Product Launch Email', 'active', 'email', 2000, 1400, 85000, 3200, 95, '2026-11-01', '2026-11-30'],
-            ['Brand Awareness Display', 'paused', 'display', 8000, 4100, 210000, 2100, 60, '2026-11-15', '2026-12-15'],
-            ['Retargeting Ads', 'active', 'social', 3000, 1850, 62000, 2900, 110, '2026-10-15', '2026-12-15'],
+            ['Q4 Holiday Campaign', 'active', 'social', 5000, 3200, 125000, 4500, 180, 0, '2026-10-01', '2026-12-31', null],
+            ['Product Launch Email', 'active', 'email', 2000, 1400, 85000, 3200, 95, 0, '2026-11-01', '2026-11-30', null],
+            ['Brand Awareness Display', 'paused', 'display', 8000, 4100, 210000, 2100, 60, 0, '2026-11-15', '2026-12-15', null],
+            ['Retargeting Ads', 'active', 'social', 3000, 1850, 62000, 2900, 110, 0, '2026-10-15', '2026-12-15', null],
         ];
         for (const c of campaigns) {
-            await run(`INSERT INTO campaigns (name, status, channel, budget, spend, impressions, clicks, conversions, start_date, end_date)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c);
+            await run(`INSERT INTO campaigns (name, status, channel, budget, spend, impressions, clicks, conversions, crm_conversions, start_date, end_date, featured_products)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c);
         }
     }
 }
 
-module.exports = { db, run, all, get, init };
+async function hashPassword(plainPassword) {
+    return bcrypt.hash(plainPassword, 10);
+}
+
+async function verifyPassword(plainPassword, hashedPassword) {
+    return bcrypt.compare(plainPassword, hashedPassword);
+}
+
+module.exports = { db, run, all, get, init, hashPassword, verifyPassword };

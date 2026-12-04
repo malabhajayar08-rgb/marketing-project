@@ -21,6 +21,7 @@
                 <a href="#" class="nav__link" data-view="dashboard">Dashboard</a>
                 <a href="#" class="nav__link" data-view="campaigns">Campaigns</a>
                 <a href="#" class="nav__link" data-view="leads">Leads</a>
+                <a href="#" class="nav__link" data-view="integrations">Integrations</a>
             </div>
             <a href="index.html" class="nav__link btn--ghost">View site</a>
             <button class="btn btn--outline nav__cta" id="adminSignout">Sign out</button>
@@ -37,6 +38,7 @@
                 <a href="#" class="sidebar__link sidebar__link--active" data-view="dashboard">Dashboard</a>
                 <a href="#" class="sidebar__link" data-view="campaigns">Campaigns</a>
                 <a href="#" class="sidebar__link" data-view="leads">Leads</a>
+                <a href="#" class="sidebar__link" data-view="integrations">Integrations</a>
             </nav>
             <div class="sidebar__footer">
                 <button class="btn btn--outline btn--block btn--sm" id="adminSignoutSidebar">Sign out</button>
@@ -50,7 +52,7 @@
             </header>
 
             <section id="view-dashboard" class="view view--active">
-                <div class="stats-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 40px;">
+                <div class="stats-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 40px;">
                     <div style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 20px 18px;">
                         <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); margin-bottom: 6px;">Total campaigns</div>
                         <div class="stat__number" id="stat-campaigns" style="font-size: 2rem; font-family: var(--font-serif); font-weight: 700;">-</div>
@@ -67,6 +69,14 @@
                         <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); margin-bottom: 6px;">Total leads</div>
                         <div class="stat__number" id="stat-leads" style="font-size: 2rem; font-family: var(--font-serif); font-weight: 700;">-</div>
                     </div>
+                    <div style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 20px 18px;">
+                        <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); margin-bottom: 6px;">CRM conversions</div>
+                        <div class="stat__number" id="stat-crm-conv" style="font-size: 2rem; font-family: var(--font-serif); font-weight: 700;">-</div>
+                    </div>
+                    <div style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 20px 18px;">
+                        <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); margin-bottom: 6px;">Converted leads</div>
+                        <div class="stat__number" id="stat-converted" style="font-size: 2rem; font-family: var(--font-serif); font-weight: 700;">-</div>
+                    </div>
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
@@ -74,7 +84,7 @@
                         <div style="font-size: 0.9rem; font-weight: 700; margin-bottom: 16px;">Recent campaigns</div>
                         <table class="table" id="recentTable" style="font-size: 0.88rem;">
                             <thead>
-                                <tr><th style="width: 40%;">Campaign</th><th style="width: 20%;">Status</th><th style="width: 20%;">Spend</th><th style="width: 20%;">Conversions</th></tr>
+                                <tr><th style="width: 35%;">Campaign</th><th style="width: 15%;">Status</th><th style="width: 15%;">Spend</th><th style="width: 15%;">Conv.</th><th style="width: 20%;">CRM Conv.</th></tr>
                             </thead>
                             <tbody></tbody>
                         </table>
@@ -83,7 +93,7 @@
                         <div style="font-size: 0.9rem; font-weight: 700; margin-bottom: 16px;">Recent leads</div>
                         <table class="table" id="leadsTable" style="font-size: 0.88rem;">
                             <thead>
-                                <tr><th style="width: 30%;">Name</th><th style="width: 35%;">Email</th><th style="width: 15%;">Plan</th><th style="width: 20%;">Status</th></tr>
+                                <tr><th style="width: 25%;">Name</th><th style="width: 30%;">Email</th><th style="width: 15%;">Plan</th><th style="width: 15%;">Status</th><th style="width: 15%;">CRM Sync</th></tr>
                             </thead>
                             <tbody></tbody>
                         </table>
@@ -105,7 +115,7 @@
                     <table class="table" id="campaignsTable">
                         <thead>
                             <tr>
-                                <th>Name</th><th>Status</th><th>Channel</th><th>Budget</th><th>Spend</th><th>Impressions</th><th>Clicks</th><th>Conversions</th><th style="width: 130px;">Actions</th>
+                                <th>Name</th><th>Status</th><th>Channel</th><th>Budget</th><th>Spend</th><th>Impressions</th><th>Clicks</th><th>Conv.</th><th>CRM Conv.</th><th style="width: 160px;">Actions</th>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -119,7 +129,35 @@
                     <table class="table" id="allLeadsTable">
                         <thead>
                             <tr>
-                                <th>Name</th><th>Email</th><th>Company</th><th>Plan</th><th>Source</th><th>Status</th><th style="width: 140px;">Actions</th>
+                                <th>Name</th><th>Email</th><th>Company</th><th>Plan</th><th>Source</th><th>Status</th><th>CRM Sync</th><th>CRM Lead ID</th><th style="width: 140px;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="view-integrations" class="view">
+                <h2 class="section__title" style="font-size: 1.4rem; margin-bottom: 24px;">Integrations</h2>
+
+                <div style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 24px; margin-bottom: 24px;">
+                    <h3 style="font-family: var(--font-serif); margin-bottom: 16px;">Partner Systems</h3>
+                    <table class="table" id="integrationTable">
+                        <thead>
+                            <tr>
+                                <th>System</th><th>Configured</th><th>Status</th><th>Base URL</th><th>Last Sync</th><th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+
+                <div style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 24px;">
+                    <h3 style="font-family: var(--font-serif); margin-bottom: 16px;">Recent Integration Logs</h3>
+                    <table class="table" id="logTable">
+                        <thead>
+                            <tr>
+                                <th>Time</th><th>System</th><th>Method</th><th>URL</th><th>Status</th><th>Duration</th><th>Error</th>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -158,9 +196,39 @@
                                 </select>
                             </div>
                         </div>
+                        <div class="form__row">
+                            <div class="form__group">
+                                <label class="form__label">Budget ($)</label>
+                                <input type="number" name="budget" class="form__input" min="0" value="0">
+                            </div>
+                            <div class="form__group">
+                                <label class="form__label">Spend ($)</label>
+                                <input type="number" name="spend" class="form__input" min="0" value="0">
+                            </div>
+                        </div>
+                        <div class="form__row">
+                            <div class="form__group">
+                                <label class="form__label">Impressions</label>
+                                <input type="number" name="impressions" class="form__input" min="0" value="0">
+                            </div>
+                            <div class="form__group">
+                                <label class="form__label">Clicks</label>
+                                <input type="number" name="clicks" class="form__input" min="0" value="0">
+                            </div>
+                        </div>
+                        <div class="form__row">
+                            <div class="form__group">
+                                <label class="form__label">Conversions</label>
+                                <input type="number" name="conversions" class="form__input" min="0" value="0">
+                            </div>
+                            <div class="form__group">
+                                <label class="form__label">Start date</label>
+                                <input type="date" name="start_date" class="form__input">
+                            </div>
+                        </div>
                         <div class="form__group">
-                            <label class="form__label">Budget ($)</label>
-                            <input type="number" name="budget" class="form__input" min="0" value="0">
+                            <label class="form__label">End date</label>
+                            <input type="date" name="end_date" class="form__input">
                         </div>
                         <div class="modal__actions">
                             <button type="button" class="btn btn--outline" id="modalCancelBtn">Cancel</button>

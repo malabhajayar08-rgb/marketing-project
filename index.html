@@ -247,12 +247,13 @@
                         <label class="form__label">Password</label>
                         <input type="password" name="password" class="form__input" placeholder="••••••••" required>
                     </div>
-                    <div class="form__group" style="margin-top: 8px;">
-                        <button type="submit" class="btn btn--primary btn--block" id="authBtn">Create account</button>
-                    </div>
-                    <p style="font-size: 0.85rem; color: var(--color-muted); text-align: center; margin-top: 16px;">
-                        Already have an account? <a href="#" id="switchToLogin" style="color: var(--color-primary); font-weight: 600; text-decoration: underline;">Sign in</a>
-                    </p>
+                <div class="form__group" style="margin-top: 8px;">
+                    <button type="submit" class="btn btn--primary btn--block" id="authBtn">Create account</button>
+                </div>
+                <input type="hidden" name="campaign_id" id="authFormCampaignId">
+                <p style="font-size: 0.85rem; color: var(--color-muted); text-align: center; margin-top: 16px;">
+                    Already have an account? <a href="#" id="switchToLogin" style="color: var(--color-primary); font-weight: 600; text-decoration: underline;">Sign in</a>
+                </p>
                 </form>
             </div>
         </div>

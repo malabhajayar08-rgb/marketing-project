@@ -87,6 +87,15 @@ async function handleAuth(endpoint, formData) {
 /* ---------- Auth form on landing page ---------- */
 const authForm = document.getElementById('authForm');
 const authBtn = document.getElementById('authBtn');
+
+// Set campaign_id from ?campaign= URL parameter
+const urlParams = new URLSearchParams(window.location.search);
+const campaignParam = urlParams.get('campaign');
+const campaignIdInput = document.getElementById('authFormCampaignId');
+if (campaignIdInput && campaignParam) {
+    campaignIdInput.value = campaignParam;
+}
+
 if (authForm) {
     authForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -167,6 +176,9 @@ if (contactForm) {
 
         const data = Object.fromEntries(new FormData(contactForm));
         data.source = 'website';
+        // Include campaign_id from URL parameter (?campaign=1)
+        const campaignParam = new URLSearchParams(window.location.search).get('campaign');
+        if (campaignParam) data.campaign_id = campaignParam;
         const storedUser = localStorage.getItem('lumen_user');
         if (storedUser) {
             try { data.user_id = JSON.parse(storedUser).id; } catch (e) {}
